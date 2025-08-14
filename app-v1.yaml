@@ -1,0 +1,112 @@
+# app-v1.yaml
+#
+# Deploys a tiny Apache httpd site that serves an embedded index.html:
+#   - ConfigMap: holds index.html content
+#   - Deployment: httpd container mounting index.html into the web root
+#   - Service: ClusterIP on port 80
+#
+# If you later build your own image and push to GHCR, replace:
+#     image: httpd:2.4-alpine
+#   with:
+#     image: ghcr.io/<OWNER>/<REPO>:v1
+# and you can keep or remove the ConfigMap mount as you prefer.
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dasm-simple-app-index
+data:
+  index.html: |-
+    <!doctype html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8"/>
+      <meta name="viewport" content="width=device-width, initial-scale=1"/>
+      <title>DASM Simple App</title>
+      <style>
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #0f172a; color: #e5e7eb; }
+        .wrap { display: grid; place-items: center; min-height: 100vh; padding: 2rem; }
+        .card { background: #111827; border: 1px solid #374151; border-radius: 16px; padding: 28px 32px; max-width: 720px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+        h1 { margin: 0 0 10px; font-size: 1.8rem; }
+        p  { margin: 0; opacity: 0.9; }
+        .badge { display:inline-block; margin-top:12px; padding:6px 10px; border-radius:999px; background:#1f2937; border:1px solid #374151; font-size:.85rem;}
+      </style>
+    </head>
+    <body>
+      <main class="wrap">
+        <section class="card">
+          <h1>You've arrived at <strong>DASM Simple App</strong></h1>
+          <p>The app is working ✅</p>
+          <div class="badge">httpd on Kubernetes</div>
+        </section>
+      </main>
+    </body>
+    </html>
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dasm-simple-app
+  labels:
+    app: dasm-simple-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dasm-simple-app
+  template:
+    metadata:
+      labels:
+        app: dasm-simple-app
+    spec:
+      containers:
+        - name: httpd
+          image: httpd:2.4-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+          volumeMounts:
+            - name: site
+              mountPath: /usr/local/apache2/htdocs/index.html
+              subPath: index.html
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: site
+          configMap:
+            name: dasm-simple-app-index
+            items:
+              - key: index.html
+                path: index.html
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dasm-simple-app
+  labels:
+    app: dasm-simple-app
+spec:
+  selector:
+    app: dasm-simple-app
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8080
+      targetPort: http
+  type: ClusterIP
+
